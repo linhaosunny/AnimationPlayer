@@ -207,7 +207,7 @@ final class APVAPRenderView: UIView {
         guard var canvas = restore.outputImage else { return nil }
 
         // 2) 融合层：按 z 升序叠加。
-        let frameIndex = frameIndex(at: player?.currentTime() ?? .zero, info: info)
+        let frameIndex = Self.frameIndex(at: player?.currentTime() ?? .zero, info: info)
         for object in config.objects(atFrame: frameIndex) {
             guard object.renderRect.width > 0.5, object.renderRect.height > 0.5,
                   let layerImage = fusionImages[object.sourceID] else { continue }
@@ -226,9 +226,15 @@ final class APVAPRenderView: UIView {
         return canvas
     }
 
-    private func frameIndex(at time: CMTime, info: APVAPConfig.Info) -> Int {
-        let raw = Int((time.seconds * Double(info.fps)).rounded())
-        return min(max(raw, 0), max(info.framesCount - 1, 0))
+    /// 由播放时间推当前融合帧序号。无效 CMTime（seconds 为 NaN）或异常时间戳
+    /// 超出 Int 表示范围时直接 Int() 会 trap，统一走安全转换并钳位到 [0, framesCount-1]。
+    nonisolated static func frameIndex(at time: CMTime, info: APVAPConfig.Info) -> Int {
+        let last = max(info.framesCount - 1, 0)
+        let product = time.seconds * Double(info.fps)
+        guard let raw = Int(exactly: product.rounded()) else {
+            return product > 0 ? last : 0
+        }
+        return min(max(raw, 0), last)
     }
 
     /// 裁出视频帧坐标（素材 JSON 为左上原点，CI 为左下原点）中的矩形并平移到原点。

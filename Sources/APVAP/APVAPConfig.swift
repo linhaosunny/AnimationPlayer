@@ -201,7 +201,8 @@ public struct APVAPConfig: Sendable {
 
     private static func int(_ dic: [String: Any], _ key: String) -> Int? {
         if let v = dic[key] as? Int { return v }
-        if let v = dic[key] as? Double { return Int(v) }
+        // JSON 大数（如 1e999 解析为 Inf）或 NaN 直接 Int(v) 会 trap，必须走安全转换。
+        if let v = dic[key] as? Double { return Int(exactly: v.rounded(.towardZero)) }
         if let v = dic[key] as? String { return Int(v) }
         return nil
     }
