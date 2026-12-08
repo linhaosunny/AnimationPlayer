@@ -159,22 +159,26 @@ final class APVAPRenderView: UIView {
         guard player.rate > 0 || needsRedrawOnNextTick else { return }
         let itemTime = player.currentTime()
         var buffer: CVPixelBuffer?
-        var hasNew = false
         if output.hasNewPixelBuffer(forItemTime: itemTime) {
             buffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil)
             if buffer != nil {
                 lastPixelBuffer = buffer
-                hasNew = true
             }
         }
         if buffer == nil {
             guard needsRedrawOnNextTick else { return }
             buffer = lastPixelBuffer
         }
-        needsRedrawOnNextTick = false
         guard let pixelBuffer = buffer, let composite = composite(pixelBuffer: pixelBuffer, config: config) else { return }
-        present(composite)
-        if hasNew, !presentedOnce {
+        // 首帧只在真实提交非空 drawable 后发布；提交失败（drawable 暂不可用、
+        // 零尺寸等）保留重试标记，由后续 tick 携带新帧或上一帧继续重试上屏。
+        // 零尺寸或一直无出图时首帧不会发出，由核心按无首帧终态或超时失败。
+        guard present(composite) else {
+            needsRedrawOnNextTick = true
+            return
+        }
+        needsRedrawOnNextTick = false
+        if !presentedOnce {
             presentedOnce = true
             onFirstFrame?()
         }
@@ -294,13 +298,15 @@ final class APVAPRenderView: UIView {
     }
 
     /// 将设计坐标系的合成图按 contentMode 映射到 drawable 并上屏。
-    private func present(_ composite: CIImage) {
+    /// - Returns: 是否真实提交了非空 drawable；false 表示 drawable 暂不可用、
+    ///   目标尺寸或合成图为空，画面未上屏，调用方应在后续帧重试。
+    private func present(_ composite: CIImage) -> Bool {
         guard let ciContext, device != nil,
-              let drawable = metalLayer.nextDrawable() else { return }
+              let drawable = metalLayer.nextDrawable() else { return false }
         let target = metalLayer.drawableSize
-        guard target.width > 0, target.height > 0 else { return }
+        guard target.width > 0, target.height > 0 else { return false }
         let source = composite.extent.size
-        guard source.width > 0, source.height > 0 else { return }
+        guard source.width > 0, source.height > 0 else { return false }
 
         var scale: CGFloat
         switch contentModeOverride {
@@ -320,5 +326,6 @@ final class APVAPRenderView: UIView {
                          bounds: CGRect(origin: .zero, size: target),
                          colorSpace: CGColorSpaceCreateDeviceRGB())
         drawable.present()
+        return true
     }
 }

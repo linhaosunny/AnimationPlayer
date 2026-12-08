@@ -29,9 +29,13 @@ enum APVAPMP4BoxParser {
             var headerLength = 8
             var boxLength: Int
             if sizeField == 1 {
-                // 64 位扩展长度。
-                guard offset + 16 <= end else { return nil }
-                boxLength = Int(Self.readUInt64(data, at: header + 8))
+                // 64 位扩展长度：先与容器剩余字节比较，再转 Int 或相加，
+                // 超出剩余长度、非法或溢出的长度一律安全失败。
+                guard end - offset >= 16 else { return nil }
+                let extended = Self.readUInt64(data, at: header + 8)
+                let remaining = UInt64(end - offset)
+                guard extended >= 16, extended <= remaining else { return nil }
+                boxLength = Int(extended)
                 headerLength = 16
             } else if sizeField == 0 {
                 boxLength = end - offset
