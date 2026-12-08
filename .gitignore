@@ -6,3 +6,5 @@ xcuserdata/
 *.xcuserstate
 .multica/
 logs/
+.zcode/
+AGENTS.md
