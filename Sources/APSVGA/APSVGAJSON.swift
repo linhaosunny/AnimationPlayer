@@ -20,9 +20,12 @@ enum APSVGAJSON {
         let viewBox = movie["viewBox"] as? [String: Any] ?? [:]
         let width = number(viewBox["width"]).map { CGFloat($0) } ?? 0
         let height = number(viewBox["height"]).map { CGFloat($0) } ?? 0
-        let fps = Int(number(movie["fps"]) ?? 20)
-        let frames = Int(number(movie["frames"]) ?? 0)
-        guard width > 0, height > 0, fps > 0, frames > 0 else {
+        // Int(Double) traps on NaN, infinity, and out-of-range magnitudes, so the
+        // counts go through a checked conversion: non-representable values fall
+        // through to the format-error throw below instead of killing the process.
+        guard let fps = int(movie["fps"], fallback: 20),
+              let frames = int(movie["frames"], fallback: 0),
+              width > 0, height > 0, fps > 0, frames > 0 else {
             throw APSVGAError.corruptMovie("movie params missing (viewBox/fps/frames)")
         }
 
@@ -170,6 +173,16 @@ enum APSVGAJSON {
         if let number = value as? NSNumber { return number.doubleValue }
         if let text = value as? String { return Double(text) }
         return nil
+    }
+
+    /// Truncating Double→Int conversion matching Int(Double) for finite in-range
+    /// values. Returns the fallback when the field is absent or non-numeric, and
+    /// nil when the value is non-finite or outside Int's representable range, so
+    /// the caller treats it as a format error instead of trapping.
+    private static func int(_ value: Any?, fallback: Int) -> Int? {
+        guard let raw = number(value) else { return fallback }
+        guard raw.isFinite, raw >= Double(Int.min), raw < Double(Int.max) else { return nil }
+        return Int(raw)
     }
 
     /// JSON colors are 4-element [r, g, b, a] arrays in 0...1.
