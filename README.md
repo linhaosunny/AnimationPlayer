@@ -44,3 +44,4 @@ func addPlayer(to container: UIView, file: URL, avatar: UIImage) -> APPlaybackSc
 - [架构设计](Docs/APArchitecture.md)
 - [适配器接口](Docs/APAdapterContract.md)
 - [第三方依赖与素材](Vendor/APThirdParty.md)
+- [运行与验收说明](Docs/APValidation.md)
