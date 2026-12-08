@@ -36,6 +36,6 @@ let package = Package(
         .target(name: "APVAP", dependencies: ["APCore"]),
         .target(name: "APSVGA", dependencies: ["APCore"]),
         .target(name: "AnimationPlayer", dependencies: ["APCore", "APGIF", "APPAG", "APVAP", "APSVGA"]),
-        .testTarget(name: "APCoreTests", dependencies: ["APCore"])
+        .testTarget(name: "APCoreTests", dependencies: ["APCore", "APVAP"])
     ]
 )
