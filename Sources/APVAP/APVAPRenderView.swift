@@ -228,8 +228,10 @@ final class APVAPRenderView: UIView {
 
     /// 由播放时间推当前融合帧序号。无效 CMTime（seconds 为 NaN）或异常时间戳
     /// 超出 Int 表示范围时直接 Int() 会 trap，统一走安全转换并钳位到 [0, framesCount-1]。
+    /// 末帧上界同样先钳位再减 1：绕过解析直接构造的 Info 可能带负 framesCount
+    /// （含 Int.min），先减后钳会整数下溢 trap。
     nonisolated static func frameIndex(at time: CMTime, info: APVAPConfig.Info) -> Int {
-        let last = max(info.framesCount - 1, 0)
+        let last = max(info.framesCount, 1) - 1
         let product = time.seconds * Double(info.fps)
         guard let raw = Int(exactly: product.rounded()) else {
             return product > 0 ? last : 0

@@ -99,7 +99,10 @@ public struct APVAPConfig: Sendable {
 
     /// 取指定帧序号的融合对象；素材只声明部分帧时按“就近向前”取值。
     public func objects(atFrame index: Int) -> [FrameObject] {
-        let clamped = min(max(index, 0), max(info.framesCount - 1, 0))
+        // 先钳位再减：绕过解析直接构造的 Info 可能带负 framesCount（含 Int.min），
+        // 先减后钳会整数下溢 trap；钳到 ≥1 再减保证末帧序号恒 ≥0，正常素材结果不变。
+        let last = max(info.framesCount, 1) - 1
+        let clamped = min(max(index, 0), last)
         var candidate: Int?
         for i in sortedFrameIndexes {
             if i <= clamped { candidate = i } else { break }
@@ -135,9 +138,20 @@ public struct APVAPConfig: Sendable {
             ?? CGRect(x: 0, y: 0, width: fallbackHalfW, height: videoSize.height)
         let alphaRect = Self.rect(infoDic, "aFrame")
             ?? CGRect(x: fallbackHalfW, y: 0, width: max(videoSize.width - fallbackHalfW, 0), height: videoSize.height)
+        // f 是两处末帧计算的上界，负数会使其下溢：存在但非合法整数或为负时
+        // 在解析期拒绝，缺省沿用 0。
+        let framesCount: Int
+        if infoDic.keys.contains("f") {
+            guard let declared = Self.int(infoDic, "f"), declared >= 0 else {
+                throw APVAPError.configMalformed("info.f 帧数非法或为负")
+            }
+            framesCount = declared
+        } else {
+            framesCount = 0
+        }
         let info = Info(
             version: Self.int(infoDic, "v") ?? 1,
-            framesCount: Self.int(infoDic, "f") ?? 0,
+            framesCount: framesCount,
             designSize: CGSize(width: w, height: h),
             videoSize: videoSize,
             orientation: Self.int(infoDic, "orien") ?? 1,
