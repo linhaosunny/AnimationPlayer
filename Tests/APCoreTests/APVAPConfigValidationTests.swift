@@ -4,6 +4,7 @@ import XCTest
 
 /// CHAR-37 定向证明：vapc 帧数的正常解析与非法拒绝，
 /// 以及末帧计算先钳位再减后不再整数下溢。
+/// CHAR-38 补充：帧数严格类型边界 —— 小数与 JSON 布尔不再被误桥接接受。
 final class APVAPConfigValidationTests: XCTestCase {
 
     /// 构造最小合法 vapc JSON，info.f 可注入任意候选值。
@@ -67,6 +68,18 @@ final class APVAPConfigValidationTests: XCTestCase {
         // 1e999 无论被解析为 Inf 还是 JSON 解析失败，都必须以 configMalformed 拒绝。
         let json = #"{"info":{"v":1,"w":750,"h":1334,"f":1e999},"src":[],"frame":[]}"#
         assertConfigMalformed(Data(json.utf8), "f 溢出为 Inf 应判 configMalformed")
+    }
+
+    func testNonIntegralFrameCountIsRejected() throws {
+        // 旧实现向零取整把 1.5 当 1、-0.5 当 0 误接受，必须精确拒绝小数。
+        assertConfigMalformed(try vapcData(f: 1.5), "f 为 1.5 应判 configMalformed")
+        assertConfigMalformed(try vapcData(f: -0.5), "f 为 -0.5 应判 configMalformed")
+    }
+
+    func testBooleanFrameCountIsRejected() throws {
+        // 旧实现把 JSON true/false 桥接成 1/0 误接受，必须按 CFBoolean 类型拒绝。
+        assertConfigMalformed(try vapcData(f: true), "f 为 true 应判 configMalformed")
+        assertConfigMalformed(try vapcData(f: false), "f 为 false 应判 configMalformed")
     }
 
     // MARK: - 末帧计算先钳位再减
