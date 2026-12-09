@@ -1,0 +1,19 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.multica/
+logs/
+.zcode/
+AGENTS.md
+
+# Local signing material, environment files, and build evidence.
+.env
+.env.*
+*.p8
+*.p12
+*.mobileprovision
+*.xcarchive/
+*.xcresult/
