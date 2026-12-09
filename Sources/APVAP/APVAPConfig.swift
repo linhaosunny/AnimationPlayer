@@ -113,9 +113,10 @@ public struct APVAPConfig: Sendable {
 
     /// 从 vapc box 数据解析配置。
     public static func parse(data: Data) throws -> APVAPConfig {
+        let prepared = try APVAPFrameCount.prepareJSON(data)
         let raw: Any
         do {
-            raw = try JSONSerialization.jsonObject(with: data)
+            raw = try JSONSerialization.jsonObject(with: prepared.data)
         } catch {
             throw APVAPError.configMalformed("JSON 解析失败: \(error.localizedDescription)")
         }
@@ -138,12 +139,12 @@ public struct APVAPConfig: Sendable {
             ?? CGRect(x: 0, y: 0, width: fallbackHalfW, height: videoSize.height)
         let alphaRect = Self.rect(infoDic, "aFrame")
             ?? CGRect(x: fallbackHalfW, y: 0, width: max(videoSize.width - fallbackHalfW, 0), height: videoSize.height)
-        // f 是两处末帧计算的上界，负数会使其下溢：存在但非合法非负整数时
-        // 在解析期拒绝，缺省沿用 0。走专用严格解析，不与 v/orien 等宽容字段
-        // 共用 int：那会把 JSON 布尔桥接成 0/1、把小数向零取整后误接受。
         let framesCount: Int
-        if infoDic.keys.contains("f") {
-            guard let declared = Self.frameCount(infoDic, "f"), declared >= 0 else {
+        if let exactCount = prepared.numericCount {
+            framesCount = exactCount
+        } else if let rawCount = infoDic["f"] {
+            // 旧素材以 JSON 字符串声明整数。JSONSerialization 已处理字符串转义。
+            guard let string = rawCount as? String, let declared = Int(string), declared >= 0 else {
                 throw APVAPError.configMalformed("info.f 帧数非法或为负")
             }
             framesCount = declared
@@ -218,19 +219,6 @@ public struct APVAPConfig: Sendable {
         if let v = dic[key] as? Int { return v }
         // JSON 大数（如 1e999 解析为 Inf）或 NaN 直接 Int(v) 会 trap，必须走安全转换。
         if let v = dic[key] as? Double { return Int(exactly: v.rounded(.towardZero)) }
-        if let v = dic[key] as? String { return Int(v) }
-        return nil
-    }
-
-    /// f 专用严格整数解析。JSON 布尔经 JSONSerialization 产出 CFBoolean 包装的
-    /// NSNumber，`as? Int` 会静默桥接成 0/1，必须先按 CoreFoundation 类型排除；
-    /// 数值仅接受精确整数（小数、NaN/Inf、越界一律拒绝），字符串保留正整数兼容。
-    private static func frameCount(_ dic: [String: Any], _ key: String) -> Int? {
-        if let number = dic[key] as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
-            return nil
-        }
-        if let v = dic[key] as? Int { return v }
-        if let v = dic[key] as? Double { return Int(exactly: v) }
         if let v = dic[key] as? String { return Int(v) }
         return nil
     }
